@@ -1,0 +1,34 @@
+[server]
+maxUploadSize = 50
+# Skip Streamlit's one-time email question, which would stop start.bat
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+[theme]
+metricValueFontSize = "1.75rem"
+
+# Visitors can switch between light and dark in the app's Settings menu.
+[theme.light]
+primaryColor = "#257de0"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6f9"
+textColor = "#191919"
+borderColor = "#e3e6eb"
+
+[theme.dark]
+primaryColor = "#338ced"
+backgroundColor = "#191919"
+secondaryBackgroundColor = "#242424"
+textColor = "#efefef"
+borderColor = "#383838"
+
+[theme.light.sidebar]
+backgroundColor = "#f4f6f9"
+
+[theme.dark.sidebar]
+backgroundColor = "#121212"

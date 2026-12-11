@@ -1,0 +1,25 @@
+product_id,product_name,category,unit_price,unit_cost,production_cost,reorder_level,lead_time_days,sourcing,min_batch_size
+P001,Mixer Grinder 750W,Kitchen Appliances,3499,2150,1500,474,10,make,25
+P002,Induction Cooktop,Kitchen Appliances,2799,1800,1250,336,10,make,25
+P003,Electric Kettle 1.5L,Kitchen Appliances,1199,690,450,340,7,make,50
+P004,Air Fryer 4L,Kitchen Appliances,6499,4300,0,714,25,buy,20
+P005,Pop-up Toaster,Kitchen Appliances,1599,1020,700,178,10,make,25
+P006,Ceiling Fan 1200mm,Cooling,2299,1500,1050,244,12,make,50
+P007,Air Cooler 40L,Cooling,8999,6200,4500,107,18,make,10
+P008,Pedestal Fan,Cooling,2699,1790,1250,97,12,make,25
+P009,Table Fan,Cooling,1499,1010,0,94,15,buy,25
+P010,Room Heater 2000W,Heating,2499,1580,1100,791,14,make,25
+P011,Oil Filled Radiator,Heating,9499,6600,0,336,30,buy,10
+P012,Water Heater 15L,Heating,7499,5100,3600,390,15,make,10
+P013,Immersion Rod,Heating,699,430,280,362,8,make,50
+P014,Office Chair,Furniture,6999,4500,3100,210,15,make,10
+P015,Study Table,Furniture,8499,5900,4100,181,18,make,5
+P016,Bookshelf 5-Tier,Furniture,5499,4650,3300,90,18,make,5
+P017,Folding Bed,Furniture,11999,8300,0,146,28,buy,5
+P018,LED Bulb 9W (Pack of 4),Lighting,449,265,170,721,6,make,100
+P019,LED Batten 20W,Lighting,399,235,150,336,6,make,100
+P020,Decorative String Lights,Lighting,599,290,0,704,20,buy,50
+P021,Hair Dryer 1800W,Personal Care,1399,820,550,213,9,make,25
+P022,Beard Trimmer,Personal Care,1799,1050,0,854,21,buy,50
+P023,Hair Straightener,Personal Care,1999,1230,830,89,9,make,25
+P024,Smart Air Purifier,Personal Care,12999,8900,0,301,30,buy,5

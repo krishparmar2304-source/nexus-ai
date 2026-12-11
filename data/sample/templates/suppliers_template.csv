@@ -1,0 +1,6 @@
+supplier_id,supplier_name,product_id,lead_time,minimum_order_quantity,supplier_cost
+S001,Mixer Supply Co. 001,P001,10,50,2408.0
+S002,Induction Supply Co. 002,P002,10,50,2016.0
+S003,Electric Supply Co. 003,P003,7,100,772.8
+S004,Air Supply Co. 004,P004,25,40,4171.0
+S005,Pop-up Supply Co. 005,P005,10,50,1142.4

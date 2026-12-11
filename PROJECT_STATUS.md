@@ -1,0 +1,62 @@
+# Project status
+
+Last updated: 12 December 2026
+
+## Completed milestones
+
+### 1. Core application
+- Streamlit dashboard with eight pages: Executive overview, Sales analytics, AI sales forecasting,
+  Inventory intelligence, Production planning, AI recommendations, Model performance and Data management.
+- SQL database through SQLAlchemy: SQLite locally, PostgreSQL supported through `DATABASE_URL`.
+- Simulated sample company (products, suppliers, inventory, sales, production) loaded on first start.
+- CSV and Excel upload with validation, cleaning and a data quality log.
+
+### 2. Forecasting
+- Models compared: Moving Average, Seasonal Naive, Linear Regression, Random Forest,
+  Gradient Boosting, XGBoost and Prophet.
+- Chronological backtest: three validation periods to choose the model, then an unseen 90-day test period.
+- Forecasts for 7, 30 and 90 days with 80% ranges based on past errors.
+- Monitoring of data drift and of past forecasts against actual sales.
+
+### 3. Planning and recommendations
+- Safety stock, reorder points and reorder quantities by service level.
+- Production plan with capacity checks.
+- Rule-based recommendations that cite the forecast or data behind them.
+
+### 4. Real-world dataset integration
+- Data-source selector: Synthetic Demo Data (default), M5 Walmart, Retail Inventory, DataCo Supply Chain.
+- Separate database, models and scores for each dataset; the demo database is never changed.
+- Kaggle download, manual upload, validation and import, with manual instructions when no
+  credentials are available.
+- Naive and weekly naive baselines; 7, 28 and 90-day evaluation.
+- Labelled production simulation with adjustable assumptions where no production data exists.
+- Dataset sources, licences, measured data quality and limitations documented in
+  [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
+
+### 5. Quality
+- 171 automated tests (pytest), all passing.
+- One-click Windows start script (`start.bat`).
+- GitHub Actions workflow for the tests.
+
+## Current state of each dataset
+
+| Dataset | Files | Imported | Models trained |
+|---|---|---|---|
+| Synthetic Demo Data | Included | Yes | Yes |
+| Retail Inventory | Downloaded locally | Yes | Yes |
+| DataCo Supply Chain | Downloaded locally | Yes | Yes |
+| M5 Walmart | Not yet: needs Kaggle sign-in and acceptance of the competition rules | No | No |
+
+Downloaded datasets, databases and trained models are kept out of version control and rebuilt locally.
+
+## Known limitations
+- M5 support has been tested on small test files only, not on the real dataset.
+- The Retail dataset is synthetic by its author's description, and DataCo's origin is not stated,
+  so their results do not show real-world accuracy.
+- PostgreSQL support for the per-dataset schemas has not been tested.
+- There are no user accounts.
+
+## Next steps
+- Download and evaluate M5.
+- What-if analysis for prices and promotions.
+- Scheduled retraining.

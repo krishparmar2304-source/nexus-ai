@@ -1,0 +1,53 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+kaggle.json
+.kaggle/
+access_token
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# Downloaded datasets and generated data: rebuilt by the app
+data/*.db
+data/*.db-*
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.zip
+*.part
+
+# Trained models: rebuilt by training
+models/*
+!models/.gitkeep
+*.joblib
+*.pkl
+
+# Temporary files and logs
+*.log
+*.tmp
+*.bak
+~$*
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Old duplicate copy of the project inside this folder
+/nexus-ai/
+
+# Editors and local tool settings
+.vscode/
+.idea/
+.claude/

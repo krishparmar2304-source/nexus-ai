@@ -1,0 +1,6 @@
+transaction_id,date,product_id,quantity_sold,unit_price,revenue,discount,region,sales_channel
+T000001,2023-12-01,P001,14,3111.0,43554.0,0.0,North,Online
+T000002,2023-12-01,P001,9,3111.0,26599.05,0.05,West,Distributor
+T000003,2023-12-01,P002,23,2488.0,57224.0,0.0,South,Online
+T000004,2023-12-01,P003,6,1066.0,6396.0,0.0,West,Retail Store
+T000005,2023-12-01,P003,3,1066.0,3038.1,0.05,East,Distributor

@@ -1,0 +1,6 @@
+product_id,product_name,category,unit_price,unit_cost,production_cost,reorder_level,lead_time_days,sourcing,min_batch_size
+P001,Mixer Grinder 750W,Kitchen Appliances,3499,2150,1500,474,10,make,25
+P002,Induction Cooktop,Kitchen Appliances,2799,1800,1250,336,10,make,25
+P003,Electric Kettle 1.5L,Kitchen Appliances,1199,690,450,340,7,make,50
+P004,Air Fryer 4L,Kitchen Appliances,6499,4300,0,714,25,buy,20
+P005,Pop-up Toaster,Kitchen Appliances,1599,1020,700,178,10,make,25

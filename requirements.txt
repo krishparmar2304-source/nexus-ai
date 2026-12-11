@@ -1,0 +1,16 @@
+# Tested with Python 3.14 on Windows. Exact tested versions: requirements-lock.txt
+pandas>=3.0
+numpy>=2.0
+SQLAlchemy>=2.0.40
+psycopg[binary]>=3.2
+scikit-learn>=1.6
+xgboost>=3.0
+prophet>=1.2
+holidays>=0.80
+plotly>=6.0
+matplotlib>=3.10
+seaborn>=0.13
+streamlit>=1.60
+openpyxl>=3.1
+python-dotenv>=1.0
+joblib>=1.4

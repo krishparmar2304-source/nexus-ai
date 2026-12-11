@@ -1,0 +1,6 @@
+product_id,warehouse_location,current_stock,reserved_stock,last_updated
+P001,Mumbai DC,807,33,2026-11-30
+P001,Delhi DC,538,19,2026-11-30
+P002,Mumbai DC,151,10,2026-11-30
+P002,Delhi DC,100,7,2026-11-30
+P003,Mumbai DC,973,48,2026-11-30
