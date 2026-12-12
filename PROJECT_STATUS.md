@@ -45,18 +45,19 @@ Last updated: 12 December 2026
 | Synthetic Demo Data | Included | Yes | Yes |
 | Retail Inventory | Downloaded locally | Yes | Yes |
 | DataCo Supply Chain | Downloaded locally | Yes | Yes |
-| M5 Walmart | Not yet: needs Kaggle sign-in and acceptance of the competition rules | No | No |
+| M5 Walmart | Downloaded locally | Yes | Yes |
 
 Downloaded datasets, databases and trained models are kept out of version control and rebuilt locally.
 
 ## Known limitations
-- M5 support has been tested on small test files only, not on the real dataset.
+- M5 product pages cover the 200 best-selling items, summed over all stores. Long gaps in sales
+  (probably stockouts) are treated as zero demand.
 - The Retail dataset is synthetic by its author's description, and DataCo's origin is not stated,
   so their results do not show real-world accuracy.
 - PostgreSQL support for the per-dataset schemas has not been tested.
 - There are no user accounts.
 
 ## Next steps
-- Download and evaluate M5.
+- M5 improvements: events and SNAP days as model inputs, Christmas closures, stockout gaps.
 - What-if analysis for prices and promotions.
 - Scheduled retraining.

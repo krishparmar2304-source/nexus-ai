@@ -154,7 +154,7 @@ python -m scripts.datasets import retail
 python -m scripts.datasets train retail
 ```
 
-Use `retail`, `dataco` or `m5`. **M5 needs you to sign in to Kaggle and accept its rules first**; then put the zip in `data/raw/m5`. Raw files and databases are ignored by Git.
+Use `retail`, `dataco` or `m5`. **M5 needs you to sign in to Kaggle and accept its rules first**; then put the zip, or `sales_train_evaluation.csv`, `calendar.csv` and `sell_prices.csv`, in `data/raw/m5`. Raw files and databases are ignored by Git.
 
 ### Results
 
@@ -164,9 +164,9 @@ Error (WAPE) per product on the last 90 days, which no model had seen:
 |---|---|---:|---:|---:|---:|
 | Retail | Random Forest | 28.5% | 5.8% | 40.2% | 29.1% |
 | DataCo | Moving Average | 21.7% | 6.0% | 32.5% | 21.7% |
-| M5 | not yet run: needs the files | | | | |
+| M5 (200 best sellers) | Random Forest | 27.8% | 17.4% | 32.3% | 31.7% |
 
-Neither dataset has a pattern worth learning, so machine learning barely helps. Details: [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
+Retail and DataCo have no pattern worth learning, so machine learning barely helps there. On M5, the only real data, it clearly wins day by day; over 28 days a moving average comes close. These are not Kaggle leaderboard scores. Details: [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
 
 ## Use your own data
 

@@ -1,22 +1,22 @@
 # Dataset documentation
 
-Status on 11 December 2026: Retail and DataCo are downloaded, imported and trained. **M5 is built and
-tested only on small made-up files**: its real files need a Kaggle account that has accepted the rules.
+Status on 12 December 2026: all three datasets are imported and trained. M5 was validated, then
+imported and trained with the existing pipeline (section 3, Phase 1). Phases 2 and 3 are proposals.
 
 | Mark | Meaning |
 |---|---|
 | **Confirmed** | Read on the dataset's Kaggle page, its metadata or its rules |
 | **Measured** | Checked in the downloaded file |
-| **Reported** | From third-party documentation; not yet checked (M5 only) |
+| **Reported** | From third-party documentation; not checked in a file |
 
 ## 1. Summary
 
 | | M5 Walmart | Retail Store Inventory | DataCo Supply Chain |
 |---|---|---|---|
 | Real data? | Yes, real Walmart unit sales | **No. Its author calls it synthetic** (confirmed) | Presented as a company's data; the source does not say whether it is real or simulated |
-| Size | 450.47 MB, 5 files (confirmed) | 6.19 MB, 1 file (confirmed) | 95.91 MB main file (confirmed) |
-| Records | 30,490 item-store series (reported) | 73,100 rows: 5 stores x 20 products x 731 days (measured) | 180,519 rows, 53 columns (measured) |
-| Dates | 2011-01-29 to 2016-05-22 (reported) | 2022-01-01 to 2024-01-01 (confirmed) | 2015-01-01 to 2018-01-31 (measured) |
+| Size | 450.47 MB, 5 files (measured) | 6.19 MB, 1 file (confirmed) | 95.91 MB main file (confirmed) |
+| Records | 30,490 item-store series: 3,049 items x 10 stores (measured) | 73,100 rows: 5 stores x 20 products x 731 days (measured) | 180,519 rows, 53 columns (measured) |
+| Dates | 2011-01-29 to 2016-05-22 (measured) | 2022-01-01 to 2024-01-01 (confirmed) | 2015-01-01 to 2018-01-31 (measured) |
 | Sales history | Yes | Yes, simulated | Yes, as orders |
 | Stock levels | **No** | Yes, simulated | **No** |
 | Production history | **No** | **No** | **No** (measured: no such field) |
@@ -80,15 +80,15 @@ These would have given wrong results with the new datasets. All are now handled.
 
 Source: <https://www.kaggle.com/competitions/m5-forecasting-accuracy> (University of Nicosia)
 
-### Files (names confirmed)
+### Files (measured)
 
-| File | Contents | Use |
-|---|---|---|
-| `sales_train_evaluation.csv` | One row per item and store, one column per day, d_1 to d_1941 | Main file |
-| `calendar.csv` | Dates, events, SNAP days; 14 columns (reported) | Dates and events |
-| `sell_prices.csv` | Weekly price per store and item; 4 columns (reported) | Revenue |
-| `sales_train_validation.csv` | Same as evaluation, but only to d_1913 | Not used: duplicate |
-| `sample_submission.csv` | Competition form | Not used |
+| File | Size | Rows x columns | Contents | Use |
+|---|---:|---|---|---|
+| `sales_train_evaluation.csv` | 121.7 MB | 30,490 x 1,947 | 6 ID columns, then daily units d_1 to d_1941 | Main file |
+| `calendar.csv` | 0.1 MB | 1,969 x 14 | Dates d_1 to d_1969, Walmart week, events, SNAP days per state | Dates and events |
+| `sell_prices.csv` | 203.4 MB | 6,841,121 x 4 | `store_id`, `item_id`, `wm_yr_wk`, `sell_price` | Revenue |
+| `sales_train_validation.csv` | 120.0 MB | 30,490 x 1,919 | Identical to the evaluation file, minus its last 28 days | Not used: duplicate |
+| `sample_submission.csv` | 5.2 MB | 60,980 x 29 | Competition form, all zeros | Not used |
 
 ### Mapping
 
@@ -100,7 +100,8 @@ Source: <https://www.kaggle.com/competitions/m5-forecasting-accuracy> (Universit
 | `d_n` joined to `calendar.date` | `sales.date` | |
 | daily units | `sales.quantity_sold` | Zero days are not stored; the model rebuilds them as zeros |
 | `sell_price` | `sales.unit_price` | Revenue = units x price, so it is **derived** |
-| events, SNAP | new calendar table | Features for training |
+| events | `calendar_events` table | Stored for event analysis. **Not yet a model input** (see the plan) |
+| `snap_CA`, `snap_TX`, `snap_WI` | *(not read yet)* | See the plan |
 | *(none)* | cost, stock, suppliers, production | **Left empty, never invented** |
 
 ### Scope
@@ -110,13 +111,182 @@ Source: <https://www.kaggle.com/competitions/m5-forecasting-accuracy> (Universit
   by sales *before* the test period, so the choice cannot leak the answer. The number is configurable.
   All 3,049 items would create several million backtest rows and need a different trainer.
 - **Horizons:** 7 and 28 days. 90 days is shown only where it beats seasonal naive in the backtest.
-  M5 is reported to list events for only 28 days past the last sale; later holidays would come from
+  The calendar lists events for 28 days past the last sale (measured); later holidays come from
   the `holidays` package.
 
-### Checks planned before download
+### Validation results (measured 12 December 2026)
 
-Row and column counts; missing prices (items not yet on sale must not count as zero demand); long
-zero runs, which may be stockouts; Christmas closures; item IDs within 20 characters.
+All five files were read in full. Nothing was imported.
+
+**Structure and keys**
+
+| Check | Result |
+|---|---|
+| Missing values | None in the sales, price and submission files. In the calendar only the event columns are empty, on days without an event |
+| Duplicate rows | None in any file |
+| Duplicate keys | None: `id`, item + store, and store + item + week are all unique |
+| `id` | Always `<item_id>_<store_id>_evaluation` |
+| Hierarchy | 3,049 items, 7 departments, 3 categories, 10 stores, 3 states. Each item has one department, each department one category, each store one state. Every store lists all 3,049 items |
+| ID lengths | Item IDs up to 15 characters: within the database's 20 |
+| Daily units | 0 to 763; no negatives; 66,927,173 units in all |
+
+**Dates and calendar**
+
+| Check | Result |
+|---|---|
+| Sales | 1,941 consecutive days, 2011-01-29 to 2016-05-22 |
+| Calendar | 1,969 consecutive days to 2016-06-19, so it covers the 28 days after the last sale. `d_n` numbering and weekdays all agree with the dates |
+| Walmart weeks | 282 weeks, each starting on a Saturday; the last has 2 days |
+| Events | 162 days with an event, 5 of them with two; 30 event names (Religious 56, National 52, Cultural 41, Sporting 18) |
+| SNAP | 650 days in each of California, Texas and Wisconsin |
+| Christmas | **All stores closed**: chain-wide sales are 11 to 20 units on each 25 December, against about 34,500 on an average day |
+
+**Prices**
+
+| Check | Result |
+|---|---|
+| Coverage | Every item-store has prices, and every price matches an item-store in the sales file. All weeks are in the calendar |
+| Values | $0.01 to $107.32 (median $3.47); none zero or negative. 8,247 item-stores never change price |
+| Sales without a price | **None** |
+| Days without a price | 20.8% of all days; all have zero sales. For 99.5% of item-stores the first price is in the week of the first sale, so these are days **before the item was on sale**, not days of zero demand |
+| Future weeks | Every item-store has prices for the 28 days after the last sale |
+| Revenue | $191.6 million in all (units x weekly price; **derived**) |
+
+**Demand pattern**
+
+| Check | Result |
+|---|---|
+| Zero days | 68% of item-store days; 60% after the first sale |
+| Late starts | 77% of item-stores (23,511) first sell after day 1 |
+| Long gaps | 12,447 item-stores (41%) have more than 100 days in a row without a sale after their first sale; 1,849 have more than a year. These are probably stockouts or delistings: the files cannot tell |
+| Stores | CA_3 sells most (11.4 million units), CA_4 least (4.2 million) |
+| Categories | FOODS 45.9 million units, HOUSEHOLD 14.8 million, HOBBIES 6.2 million |
+
+**The two spare files**
+
+- `sales_train_validation.csv` lists the same series in the same order, with identical values for
+  every day it covers. It only lacks the last 28 days, so it adds nothing.
+- `sample_submission.csv` is the competition's answer form: all zeros, with one validation and one
+  evaluation row per series. Its evaluation IDs match the sales file exactly.
+
+### Dry run of the existing pipeline
+
+The current `src/datasets/m5.py` was run once on the real files, in memory only: nothing was saved,
+copied or trained.
+
+| Result | Value |
+|---|---|
+| Errors | None |
+| Time | 10 to 12 seconds |
+| Peak memory | 1.9 GB |
+| Products kept | 200 of 3,049: FOODS 94, HOUSEHOLD 69, HOBBIES 37, spread over all 7 departments |
+| Rows produced | 326,224 product-day sales, 38,820 store, category and department totals (20 series), 162 event rows |
+| Totals check | Store totals add up to exactly the units and revenue measured above |
+| Kept products' demand | Median 50 units a day across the 10 stores; 5% zero days. 74 started after February 2011. 49 have a gap of more than 28 days, the longest 386 days |
+
+### Compatibility gaps
+
+| # | Gap | Effect | Severity |
+|---|---|---|---|
+| 1 | The files are in the Downloads folder; the app looks in `data/raw/m5` | Import cannot start | Blocking, but only a copy |
+| 2 | Uploading through the dashboard: `sell_prices.csv` is 203 MB | Slow and fragile in a browser | Use the copy instead |
+| 3 | M5 events and SNAP days are not model inputs; only US public holidays and the Christmas countdown are | Easter, Super Bowl, SNAP and other effects are learned only through weekday and season, if at all | Accuracy |
+| 4 | Christmas closures are treated as real zero demand | The model may under-forecast around 25 December. The test period (23 February to 22 May 2016) does not include it, so the scores are unaffected | Low |
+| 5 | Long zero gaps are treated as zero demand | Forecasts for items with stockouts may be too low | Medium for those 49 items |
+| 6 | Product pages cover 200 best-selling items, not all 3,049, and items summed over all 10 stores, not per store | Product scores describe busy items only, which are easier to forecast. Store-level detail comes only from the store totals | Scope (documented) |
+| 7 | The scores are WAPE over the last 90 days | **Not comparable to the Kaggle leaderboard**, which scored the last 28 days with WRMSSE at 12 levels | Interpretation |
+| 8 | The calendar events are stored only up to the last sale | The 28 future days' events are dropped | Low, until events become inputs |
+| 9 | The tests use small made-up M5 files only | The real-file training test covers Retail and DataCo, not M5 | Testing |
+| 10 | Training size: 200 items x 1,941 days is about 5 times Retail | The trainer spaces its training dates 16 days apart instead of 5, and training will take minutes, not seconds | Time only |
+
+### Integration plan
+
+**Phase 1: import and evaluate with the existing pipeline.** No code change needed. **Done; results below.**
+
+1. Copy the three files the pipeline uses (`sales_train_evaluation.csv`, `calendar.csv`,
+   `sell_prices.csv`, about 325 MB) to `data/raw/m5`, which Git ignores.
+2. Import into `data/nexus_m5.db`, which leaves the other databases untouched.
+3. Train: product models and store, category and department models, with naive and weekly naive
+   baselines, scored by date order over 7, 28 and 90 days. Prophet stays off.
+4. Check the results: whether machine learning beats the baselines, and whether the 90-day forecast
+   earns its place.
+5. Check all eight pages in a browser.
+6. Record the measured scores in this document and the README, without comparing them with Kaggle.
+
+### Phase 1 results (12 December 2026)
+
+| Step | Result |
+|---|---|
+| Copy | The 3 files, byte-for-byte identical to the download, in `data/raw/m5` (ignored by Git) |
+| Import | 27 seconds. `data/nexus_m5.db`, 69 MB: 200 products, 326,224 sales rows, 38,820 total rows. Store totals match the file: 66,927,173 units, $191.6 million |
+| Other datasets | Unchanged: the demo, Retail and DataCo databases have the same row counts as before |
+| Training | 6 minutes 16 seconds, Prophet off. Test period 23 February to 22 May 2016; validation periods start 28 May, 26 August and 24 November 2015 |
+| Forecasts | 200 products, 23 May to 20 August 2016 (90 days) |
+| Pages | All eight open without errors with M5 selected, and with the demo data afterwards |
+
+**Products** (200 best sellers, summed over the 10 stores). Error (WAPE, %) on the 90 unseen test days:
+
+| Model | Daily | 7-day totals | 28-day totals | 90-day totals | Daily, validation |
+|---|---:|---:|---:|---:|---:|
+| **Random Forest (chosen)** | **27.8** | **20.6** | **17.4** | **15.1** | 30.4 |
+| Gradient Boosting | 28.1 | 21.1 | 18.1 | 16.0 | 30.7 |
+| XGBoost | 28.3 | 21.3 | 18.3 | 16.3 | 30.7 |
+| Linear Regression | 29.6 | 22.5 | 20.0 | 17.8 | 33.4 |
+| Moving Average | 31.7 | 20.6 | 17.7 | 16.0 | 36.0 |
+| Weekly Naive (repeat last week) | 32.3 | 21.5 | 19.3 | 18.6 | 39.2 |
+| Seasonal Naive (adjusted) | 36.2 | 29.4 | 24.5 | 21.3 | 37.8 |
+| Naive (repeat yesterday) | 36.5 | 29.9 | 28.6 | 28.1 | 41.2 |
+
+- Random Forest's average daily error is 0.86 times that of Weekly Naive.
+- Daily, machine learning clearly beats the baselines. Over 7 and 28 days, a 28-day moving average
+  is almost as good. At 90 days Random Forest beats Weekly Naive (15.1% against 18.6%), so the
+  90-day forecast is shown.
+- The 80% range contained 79.9% of the test days.
+
+**Stores, categories and departments** (from all 3,049 items). Error (WAPE, %) of the model in use,
+Random Forest, against the best simple method:
+
+| Level | Daily | 28-day totals | 90-day totals | Best simple method at 28 / 90 days |
+|---|---:|---:|---:|---|
+| Store (10) | 7.7 | 3.5 | 3.1 | Moving Average 3.0 / 2.4 |
+| Category (3) | 7.8 | 6.2 | 6.0 | Moving Average 2.4 / 2.1 |
+| Department (7) | 7.7 | 4.9 | 4.6 | Moving Average 3.5 / 3.1 |
+
+**For store, category and department totals over 4 weeks or more, a plain moving average beats the
+chosen model.** Random Forest is chosen on daily error, where it is best or close to best.
+
+**What the pages show that needs attention** (found in the browser check, not yet changed):
+
+- *Demand rising* advice can come from a stockout. FOODS_3_635 sold 40 units in the last 30 days
+  against 2,382 a year earlier, and is flagged for a 742% rise (plan gap 5).
+- *Business growth* shows +1,000% in early 2012, because many sampled products started selling during 2011.
+- The overview's revenue trend starts and ends with part-months, without saying so.
+- The overview says "next 30 days" while M5's main horizon is 28 days.
+
+**These scores are not comparable to the Kaggle leaderboard** (gap 7), and they describe busy
+products only (gap 6).
+
+**Phase 2: small M5 improvements, kept only if the backtest improves.**
+
+| Change | Where |
+|---|---|
+| Keep the calendar's 28 future days of events | `m5.py` |
+| Add event and SNAP inputs for M5 (SNAP as the share of the chain's stores on a SNAP day). SNAP follows fixed days of the month, so it can be extended past 28 days | `m5.py`, `features/engineering.py`, only when M5 is active |
+| Mark 25 December as a closure, not as zero demand | `features/engineering.py` |
+| Add an M5 real-file training test, skipped when the files are absent | `tests/test_datasets.py` |
+| Show the selection rule ("200 best sellers") on the product pages | `dashboard` |
+| Choose the store, category and department model on 28-day error, not daily, or use the moving average there | `service._train_aggregates` |
+| Do not advise *Demand rising* after a long gap of no sales | `recommendations/engine.py` |
+
+**Phase 3: optional, larger.** Treat long zero gaps as possible stockouts; offer an
+item-per-store view; an M5-style 28-day hold-out report.
+
+Each phase changes only the M5 path. The demo data, Retail and DataCo keep their behaviour, and the
+existing tests must still pass.
+
+**Licence.** The competition rules allow non-commercial use only and forbid redistribution. Raw files,
+the M5 database and M5 models stay out of Git (already ignored). Published screenshots should show only
+totals, not raw rows.
 
 ## 4. Retail Store Inventory
 
