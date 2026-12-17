@@ -370,8 +370,11 @@ def test_uploads(raw):
         files.save_upload("retail", "other.csv", b"x")
     with pytest.raises(DatasetError, match="valid zip"):
         files.save_upload("retail", "x.zip", b"x")
-    path = files.save_upload("retail", "..\\..\\RETAIL_store_inventory.csv", b"x")
-    assert path == raw / "retail" / "retail_store_inventory.csv"
+    for sent in ("..\\..\\RETAIL_store_inventory.csv", "../../retail_store_inventory.csv",
+                 "C:\\Users\\me\\retail_store_inventory.csv", "retail_store_inventory.csv"):
+        path = files.save_upload("retail", sent, b"x")  # Windows and POSIX paths alike
+        assert path == raw / "retail" / "retail_store_inventory.csv"
+    assert sorted(p.name for p in (raw / "retail").iterdir()) == ["retail_store_inventory.csv"]
 
 
 def test_m5_download_needs_a_token(raw, no_kaggle):
@@ -511,6 +514,44 @@ def test_only_m5_training_uses_the_extra_calendar(raw, engines, monkeypatch):
     assert extra_features(pd.date_range("2016-01-01", periods=3)) == {}  # switched off again
 
 
+def test_reimport_keeps_earlier_training_runs(raw, engines):
+    write_files("m5", raw)
+    e = engines["m5"]
+    service.import_source("m5", e)
+    first = service.train_source("m5", e, models_dir=None)
+    run_id = int(repo.load_runs(e).iloc[0]["run_id"])
+    version = repo.load_runs(e).iloc[0]["version"]
+    scores = pd.DataFrame([  # the test files are too short to backtest, so store scores directly
+        {"run_id": run_id, "model_name": first.champion, "split": s, "level": "product",
+         "window_days": w, "mae": 1.0, "rmse": 1.0, "wape": wape, "mape": None, "bias": 0.0,
+         "n_points": 10} for s, w, wape in [("test", 1, 27.7), ("test", 28, 17.4),
+                                            ("validation", 1, 30.1)]])
+    totals = pd.DataFrame([{"level": "store", "model_name": "XGBoost", "champion": True,
+                            "split": "test", "window_days": 28, "wape": 2.8, "mae": 1.0,
+                            "rmse": 1.0}])
+    with e.begin() as conn:
+        repo._insert(conn, repo.ModelMetric, scores)
+        repo._insert(conn, service.AggregateMetric, totals)
+
+    service.import_source("m5", e)                      # replaces data, forecasts and runs
+    assert repo.load_runs(e).empty and repo.load_forecasts(e, all_runs=True).empty
+    kept = service.archived_runs(e)
+    assert len(kept) == 1 and kept.loc[0, "version"] == version
+    assert kept.loc[0, "champion"] == first.champion and kept.loc[0, "wape"] == pytest.approx(27.7)
+    row = service.read(e, service.RunArchive).iloc[0]
+    assert len(pd.read_json(io.StringIO(row["metrics"]))) == 3
+    assert pd.read_json(io.StringIO(row["aggregate_metrics"]))["wape"].tolist() == [2.8]
+
+    service.import_source("m5", e)                      # nothing new to keep
+    assert len(service.archived_runs(e)) == 1
+    service.train_source("m5", e, models_dir=None)
+    common.refresh()
+    at = page("model_performance", "m5")
+    assert not at.exception
+    history = next(f.value for f in at.dataframe if "import" in f.value.columns)
+    assert list(history["import"].str.split(",").str[0]) == ["Current", "Earlier"]
+
+
 def test_training_is_stored_only_in_its_own_database(raw, engines, tmp_path):
     for key in ("retail", "m5"):
         write_files(key, raw)
@@ -598,6 +639,19 @@ def test_growth_ignores_a_part_first_month():
     assert growth[pd.Timestamp("2016-02-01")] == pytest.approx(100 * (29 / 28 - 1))
 
 
+def test_chain_share_compares_the_same_days_and_categories():
+    days = pd.date_range("2016-01-01", periods=10)
+    totals = pd.concat([
+        pd.DataFrame({"level": "category", "key": "FOODS", "date": days, "revenue": 100.0}),
+        pd.DataFrame({"level": "category", "key": "HOBBIES", "date": days, "revenue": 50.0}),
+        pd.DataFrame({"level": "store", "key": "CA_1", "date": days, "revenue": 150.0})])
+    sales = pd.DataFrame({"date": days[:5], "category": "FOODS", "revenue": 20.0})
+    share = dataset_views.chain_share(sales, totals, days[0], days[4])
+    assert share == {"shown": 100.0, "chain": 500.0, "share": 20.0}  # FOODS only, 5 days
+    assert dataset_views.chain_share(sales, totals[totals["level"] == "store"], days[0], days[4]) is None
+    assert dataset_views.chain_share(sales.iloc[:0], totals, days[0], days[4]) is None
+
+
 def test_like_for_like_growth_leaves_out_new_products():
     days = pd.date_range("2015-01-01", "2016-01-31")
     old = pd.DataFrame({"date": days, "product_id": "A", "revenue": 10.0})
@@ -617,7 +671,8 @@ def page(name: str, key: str) -> AppTest:
 
 
 @pytest.mark.parametrize("key", service.PIPELINES)
-def test_every_page_opens_for_every_dataset(key, raw, engines):
+def test_every_page_opens_for_every_dataset(key, raw, engines, monkeypatch):
+    monkeypatch.setenv("NEXUS_M5_PRODUCTS", "2")  # M5 keeps 2 of its 4 test products
     write_files(key, raw)
     service.import_source(key, engines[key])
     service.train_source(key, engines[key], models_dir=None)
@@ -629,7 +684,12 @@ def test_every_page_opens_for_every_dataset(key, raw, engines):
     text = " ".join(i.value for i in page("inventory", key).info)
     assert ("contains no stock" in text) == (key != "retail")
     assert any("Simulation" in w.value for w in page("production", key).warning)
-    labels = {m.label for m in page("overview", key).metric}
+    overview = page("overview", key)
+    scope = [i.value for i in overview.info if "best-selling" in i.value]
+    assert len(scope) == (key == "m5")
+    if scope:
+        assert "cover the 2 best-selling products only" in scope[0] and "% of the chain" in scope[0]
+    labels = {m.label for m in overview.metric}
     assert ("Profit" in labels) == (key == "dataco") and "Gross profit" not in labels
 
 

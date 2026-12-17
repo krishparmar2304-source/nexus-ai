@@ -352,6 +352,11 @@ SNAP share became the 7th most important input of the product model.
 - The overview's forecast card and chart use each dataset's main horizon: 28 days for M5, Retail
   and DataCo, still 30 for the demo data.
 
+**Training history.** Importing a dataset again used to delete its earlier training runs, so the
+Phase 1 run is no longer in the database; its scores are recorded only in this document. Since
+the audit fixes, an import first copies every run and its scores into a `run_archive` table, and
+the Model performance page lists them as earlier imports.
+
 **Phase 3: optional, larger.** Treat long zero gaps as possible stockouts; offer an
 item-per-store view; an M5-style 28-day hold-out report.
 

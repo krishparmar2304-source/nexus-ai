@@ -32,6 +32,24 @@ def delivery_recommendations(by_mode: pd.DataFrame, limit: float = 50.0) -> list
         for r in by_mode.itertuples() if r.late_pct > limit]
 
 
+def chain_share(sales: pd.DataFrame, totals: pd.DataFrame, start: pd.Timestamp,
+                end: pd.Timestamp) -> dict | None:
+    """Revenue of the products shown against the whole chain's, for the same days and categories.
+
+    ``totals`` are the dataset's category totals, which cover every product. None when the
+    dataset has no such totals.
+    """
+    cats = totals[totals["level"] == "category"]
+    if cats.empty or sales.empty:
+        return None
+    same = cats[(cats["date"] >= start) & (cats["date"] <= end)
+                & cats["key"].isin(sales["category"].unique())]
+    chain, shown = float(same["revenue"].sum()), float(sales["revenue"].sum())
+    if chain <= 0:
+        return None
+    return {"shown": shown, "chain": chain, "share": 100 * shown / chain}
+
+
 def event_effect(totals: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """M5: units sold on event days against the same weekday in the four weeks either side."""
     daily = totals[totals["level"] == "store"].groupby("date")["units"].sum()

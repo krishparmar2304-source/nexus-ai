@@ -4,7 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from config.sources import SOURCES, Source, activate, active
-from config.settings import settings
+from config.settings import money, settings
 from dashboard import common
 from database import repository as repo
 from src.datasets import files, service
@@ -69,6 +69,22 @@ def about(d: common.Data) -> None:
 def absent(what: str) -> None:
     st.info(f"{active().label} contains no {what}, so none is shown. "
             "Choose Synthetic Demo Data in the sidebar to see this page in full.")
+
+
+def product_scope(d: common.Data, sales, start, end) -> None:
+    """Say what share of the business the product figures cover, when the dataset has totals
+    for every product (M5: the product pages show only the best sellers)."""
+    if active().key != "m5":
+        return
+    share = dataset_views.chain_share(sales, service.read(common.engine(), service.AggregateSale,
+                                                          ["date"]), start, end)
+    if share is None or share["share"] >= 99.5:  # every product is shown: nothing to say
+        return
+    st.info(f"Product figures on this page cover the {len(d.products):,} best-selling products "
+            f"only: {share['share']:.0f}% of the chain's revenue for these days and categories "
+            f"({money(share['shown'])} of {money(share['chain'])}). Store, category and "
+            "department totals for every product are on the Sales analytics and AI sales "
+            "forecasting pages.", icon=":material/info:")
 
 
 # --------------------------------------------------------------- extra charts

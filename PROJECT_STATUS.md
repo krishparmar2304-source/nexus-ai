@@ -36,7 +36,7 @@ Last updated: 12 December 2026
   stockout-aware demand advice, and clearer growth and horizon labels.
 
 ### 5. Quality
-- 179 automated tests (pytest), all passing.
+- 181 automated tests (pytest), all passing.
 - One-click Windows start script (`start.bat`).
 - GitHub Actions workflow for the tests.
 
@@ -52,7 +52,8 @@ Last updated: 12 December 2026
 Downloaded datasets, databases and trained models are kept out of version control and rebuilt locally.
 
 ## Known limitations
-- M5 product pages cover the 200 best-selling items, summed over all stores. Long gaps in sales
+- M5 product pages cover the 200 best-selling items, summed over all stores (about 20% of
+  revenue; the Overview says so). Long gaps in sales
   (probably stockouts) still count as zero demand in training; the advice flags recent dips instead.
 - The Retail dataset is synthetic by its author's description, and DataCo's origin is not stated,
   so their results do not show real-world accuracy.

@@ -1,6 +1,7 @@
 """Import a dataset into its own database, and train models on it."""
 from __future__ import annotations
 
+import io
 import json
 from datetime import datetime
 from typing import Callable
@@ -14,9 +15,9 @@ from database import repository as repo
 from database.connection import get_engine
 from database.dataset_models import (
     AggregateMetric, AggregatePrediction, AggregateSale, CalendarEvent, DatasetBase, DatasetInfo,
-    OrderDetail, StoreDay,
+    OrderDetail, RunArchive, StoreDay,
 )
-from database.models import Base
+from database.models import Base, ModelMetric, ModelRun
 from src.datasets import dataco, m5, retail
 from src.datasets.files import DatasetError, checksum, locate
 from src.evaluation.metrics import to_level
@@ -30,8 +31,8 @@ EXTRA = {"aggregate_sales": AggregateSale, "calendar_events": CalendarEvent,
 BASELINES = ("Naive", "Weekly Naive")
 AGGREGATES = {"store": "Store", "category": "Category", "department": "Department"}
 CHUNK = 20_000
-PROPHET_LIMIT = 30
-M5_CLOSED = ((12, 25),)  # every M5 store is closed on Christmas Day (measured)      # Prophet fits each product separately, which is slow for many
+PROPHET_LIMIT = 30      # Prophet fits each product separately, which is slow for many
+M5_CLOSED = ((12, 25),)  # every M5 store is closed on Christmas Day (measured)
 
 Log = Callable[[str], None]
 
@@ -68,9 +69,11 @@ def import_source(key: str, engine: Engine | None = None, log: Log = lambda m: N
     log("Saving to the database")
     prepare(engine)
     with engine.begin() as conn:
+        archived = _archive_runs(conn)
         for base in (DatasetBase, Base):
             for table in reversed(base.metadata.sorted_tables):
-                conn.execute(delete(table))
+                if table is not RunArchive.__table__:  # earlier scores are history: keep them
+                    conn.execute(delete(table))
         for name, df in bundle.tables.items():
             model = repo.TABLES.get(name) or EXTRA[name]
             for i in range(0, len(df), CHUNK):
@@ -80,8 +83,49 @@ def import_source(key: str, engine: Engine | None = None, log: Log = lambda m: N
         {"column": "(all)", "rows": bundle.rows_read, "action": "info",
          "decision": f"{bundle.rows_read:,} source rows read; {len(sales):,} sales rows saved."},
         *bundle.log])
-    repo.log_event(engine, "INFO", "datasets", f"Imported {source.label}.")
+    repo.log_event(engine, "INFO", "datasets", f"Imported {source.label}."
+                   + (f" {archived} earlier training run(s) kept in the history." if archived else ""))
     return info
+
+
+def _archive_runs(conn) -> int:
+    """Copy the training runs about to be replaced, with their scores, into run_archive."""
+    runs = pd.read_sql(select(ModelRun), conn)
+    if runs.empty:
+        return 0
+    metrics = pd.read_sql(select(ModelMetric).where(ModelMetric.level == "product"), conn)
+    totals = pd.read_sql(select(AggregateMetric), conn)
+    latest, now = runs["run_id"].max(), datetime.now()
+    rows = []
+    for run in runs.to_dict("records"):
+        mine = metrics[metrics["run_id"] == run["run_id"]].drop(columns=["metric_id", "run_id"])
+        mine_totals = totals.drop(columns="id") if run["run_id"] == latest else totals.iloc[:0]
+        rows.append({**run, "archived_at": now,
+                     "trained_at": pd.Timestamp(run["trained_at"]).to_pydatetime(),
+                     "data_start": pd.Timestamp(run["data_start"]).date(),
+                     "data_end": pd.Timestamp(run["data_end"]).date(),
+                     "metrics": mine.to_json(orient="records"),
+                     "aggregate_metrics": mine_totals.to_json(orient="records")})
+    conn.execute(insert(RunArchive), rows)
+    return len(rows)
+
+
+def archived_runs(engine: Engine) -> pd.DataFrame:
+    """Runs of earlier imports, newest first, with the champion's daily test WAPE."""
+    archive = read(engine, RunArchive, ["archived_at", "trained_at", "data_start", "data_end"])
+    if archive.empty:
+        return archive.assign(wape=pd.Series(dtype=float))
+
+    def test_wape(row) -> float | None:
+        m = pd.read_json(io.StringIO(row["metrics"]), orient="records")
+        if m.empty:
+            return None
+        m = m[(m["model_name"] == row["champion"]) & (m["split"] == "test")
+              & (m["window_days"] == 1)]
+        return float(m["wape"].iloc[0]) if len(m) else None
+
+    return (archive.assign(wape=archive.apply(test_wape, axis=1))
+            .sort_values(["archived_at", "run_id"], ascending=False, ignore_index=True))
 
 
 def _has(engine: Engine, model) -> bool:

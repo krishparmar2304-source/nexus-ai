@@ -13,7 +13,7 @@ import shutil
 import urllib.error
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import urlparse
 
 from config.settings import DATA_DIR
@@ -123,7 +123,8 @@ def download(key: str, opener=_open) -> Path:
 
 def save_upload(key: str, filename: str, data: bytes) -> Path:
     """Keep an uploaded zip, or one of the dataset's own CSV files."""
-    source, name = SOURCES[key], Path(filename).name
+    # The browser may send a Windows or a POSIX path; keep only the file name, on any system.
+    source, name = SOURCES[key], PureWindowsPath(filename).name
     known = {f.lower(): f for f in source.files}
     target = folder(key)
     if name.lower().endswith(".zip"):

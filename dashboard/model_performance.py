@@ -8,6 +8,7 @@ from config.settings import settings
 from config.sources import active
 from dashboard import common
 from database import repository as repo
+from src.datasets import service
 from src.eda import charts
 from src.evaluation.metrics import to_level
 from src.evaluation.monitoring import drift_report, realised_accuracy
@@ -150,6 +151,15 @@ def _monitoring(d: common.Data) -> None:
         runs = runs.merge(tested[["run_id", "model_name", "wape"]], how="left",
                           left_on=["run_id", "champion"], right_on=["run_id", "model_name"]
                           ).drop(columns="model_name")
+    runs.insert(0, "import", "Current")
+    if not active().synthetic:  # runs from before the dataset was last imported
+        earlier = service.archived_runs(common.engine())
+        if len(earlier):
+            earlier = earlier.assign(**{"import": "Earlier, replaced "
+                                        + earlier["archived_at"].dt.strftime("%d %b %Y %H:%M")})
+            runs = pd.concat([runs, earlier[runs.columns]], ignore_index=True)
+            st.caption("Runs of earlier imports are kept for comparison. Their forecasts and "
+                       "backtests were replaced by the new import.")
     st.dataframe(runs, hide_index=True, width="stretch", column_config={
         "data_start": st.column_config.DateColumn(), "data_end": st.column_config.DateColumn(),
         "wape": st.column_config.NumberColumn("test WAPE", format="%.1f%%")})

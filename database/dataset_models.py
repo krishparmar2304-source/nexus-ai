@@ -51,6 +51,25 @@ class AggregatePrediction(DatasetBase):
     high: Mapped[float | None]
 
 
+class RunArchive(DatasetBase):
+    """Training runs of an earlier import, kept when the dataset is imported again."""
+
+    __tablename__ = "run_archive"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    archived_at: Mapped[dt.datetime]
+    run_id: Mapped[int]                  # its number before the import
+    version: Mapped[str] = mapped_column(String(40))
+    champion: Mapped[str] = mapped_column(String(60))
+    trained_at: Mapped[dt.datetime]
+    data_start: Mapped[dt.date]
+    data_end: Mapped[dt.date]
+    n_transactions: Mapped[int]
+    duration_seconds: Mapped[float]
+    details: Mapped[str] = mapped_column(Text)            # the run's own JSON details
+    metrics: Mapped[str] = mapped_column(Text)            # JSON: its product-level scores
+    aggregate_metrics: Mapped[str] = mapped_column(Text)  # JSON: total-level scores (latest run)
+
+
 class AggregateMetric(DatasetBase):
     __tablename__ = "aggregate_metrics"
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)

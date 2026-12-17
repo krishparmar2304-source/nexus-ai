@@ -6,7 +6,7 @@ import streamlit as st
 
 from config.settings import money, settings
 from config.sources import active
-from dashboard import common
+from dashboard import common, datasets
 from src.eda import analysis, charts
 from src.features.engineering import cap_outliers
 
@@ -19,6 +19,7 @@ def render() -> None:
     d = common.require()
     common.header("Executive overview", d)
     sales, scoped, start, end, ids = common.filters(d, "overview")
+    datasets.product_scope(d, sales, start, end)
     inv, _, recs = common.plans()
     inv, recs = inv[inv["product_id"].isin(ids)], recs[
         recs["product_id"].isin(ids) | (recs["category"] == "Delivery")]
