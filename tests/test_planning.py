@@ -183,6 +183,33 @@ def test_rising_and_falling_demand(products, suppliers):
     assert "Demand rising" in kinds(recs, "P001") and "Demand falling" in kinds(recs, "P002")
 
 
+def _dipped_sales():
+    """P001 sells about 24 a day, but almost nothing in the last 30 days (a likely stockout)."""
+    sales = make_sales(500)
+    end = sales["date"].max()
+    recent = (sales["product_id"] == "P001") & (sales["date"] > end - pd.Timedelta(days=30))
+    sales.loc[recent, "quantity_sold"] = 4
+    return sales[~recent | (sales["date"].dt.day % 3 == 0)].reset_index(drop=True)
+
+
+def test_recovery_after_a_dip_is_not_rising_demand(products, suppliers):
+    sales = _dipped_sales()
+    normal = sales[sales["product_id"] == "P001"]["quantity_sold"].iloc[-150:-30].mean()
+    recs = recommend(products, suppliers, {"P001": 5000}, {"P001": normal}, sales=sales)
+    assert "Demand rising" not in kinds(recs, "P001")
+    dip = recs[(recs["product_id"] == "P001") & (recs["type"] == "Sales dip")].iloc[0]
+    assert dip["severity"] == "Medium" and "out of stock" in dip["action"]
+    assert "more days than usual" in dip["problem"]
+
+
+def test_rise_beyond_the_normal_level_still_counts(products, suppliers):
+    sales = _dipped_sales()
+    recs = recommend(products, suppliers, {"P001": 5000}, {"P001": 60}, sales=sales)
+    assert {"Sales dip", "Demand rising"} <= kinds(recs, "P001")
+    rise = recs[(recs["product_id"] == "P001") & (recs["type"] == "Demand rising")].iloc[0]
+    assert int(rise["metrics"]["Change"].strip("+%")) < 200  # measured from the normal level
+
+
 def test_capacity_shortfall_and_overstock(products, suppliers):
     recs = recommend(products, suppliers, {"P001": 0, "P002": 90000}, {"P001": 60, "P002": 10})
     assert "Capacity shortfall" in kinds(recs, "P001") and "Overstock" in kinds(recs, "P002")

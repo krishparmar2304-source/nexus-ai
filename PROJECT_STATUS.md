@@ -32,9 +32,11 @@ Last updated: 12 December 2026
 - Labelled production simulation with adjustable assumptions where no production data exists.
 - Dataset sources, licences, measured data quality and limitations documented in
   [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
+- M5 validated, imported and trained; then improved with event, SNAP and Christmas-closure inputs,
+  stockout-aware demand advice, and clearer growth and horizon labels.
 
 ### 5. Quality
-- 171 automated tests (pytest), all passing.
+- 179 automated tests (pytest), all passing.
 - One-click Windows start script (`start.bat`).
 - GitHub Actions workflow for the tests.
 
@@ -51,13 +53,13 @@ Downloaded datasets, databases and trained models are kept out of version contro
 
 ## Known limitations
 - M5 product pages cover the 200 best-selling items, summed over all stores. Long gaps in sales
-  (probably stockouts) are treated as zero demand.
+  (probably stockouts) still count as zero demand in training; the advice flags recent dips instead.
 - The Retail dataset is synthetic by its author's description, and DataCo's origin is not stated,
   so their results do not show real-world accuracy.
 - PostgreSQL support for the per-dataset schemas has not been tested.
 - There are no user accounts.
 
 ## Next steps
-- M5 improvements: events and SNAP days as model inputs, Christmas closures, stockout gaps.
+- M5: a real-file training test; show the product selection rule on the product pages.
 - What-if analysis for prices and promotions.
 - Scheduled retraining.

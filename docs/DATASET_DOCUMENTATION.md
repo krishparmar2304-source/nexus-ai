@@ -255,7 +255,7 @@ Random Forest, against the best simple method:
 **For store, category and department totals over 4 weeks or more, a plain moving average beats the
 chosen model.** Random Forest is chosen on daily error, where it is best or close to best.
 
-**What the pages show that needs attention** (found in the browser check, not yet changed):
+**What the pages showed that needed attention** (found in the browser check; fixed in Phase 2):
 
 - *Demand rising* advice can come from a stockout. FOODS_3_635 sold 40 units in the last 30 days
   against 2,382 a year earlier, and is flagged for a 742% rise (plan gap 5).
@@ -268,15 +268,89 @@ products only (gap 6).
 
 **Phase 2: small M5 improvements, kept only if the backtest improves.**
 
-| Change | Where |
+| Change | Outcome |
 |---|---|
-| Keep the calendar's 28 future days of events | `m5.py` |
-| Add event and SNAP inputs for M5 (SNAP as the share of the chain's stores on a SNAP day). SNAP follows fixed days of the month, so it can be extended past 28 days | `m5.py`, `features/engineering.py`, only when M5 is active |
-| Mark 25 December as a closure, not as zero demand | `features/engineering.py` |
-| Add an M5 real-file training test, skipped when the files are absent | `tests/test_datasets.py` |
-| Show the selection rule ("200 best sellers") on the product pages | `dashboard` |
-| Choose the store, category and department model on 28-day error, not daily, or use the moving average there | `service._train_aggregates` |
-| Do not advise *Demand rising* after a long gap of no sales | `recommendations/engine.py` |
+| Stockout-driven *Demand rising* advice | **Done** (below) |
+| Choose the store, category and department model on 28-day error | **Rejected** by the validation results (below) |
+| Event, SNAP and Christmas-closure inputs for M5; keep the 28 future days of events | **Done** (below) |
+| Growth, part-month and horizon labels | **Done** (below) |
+| M5 real-file training test; show the "200 best sellers" rule on the product pages | Not done: left for later |
+
+### Phase 2 results (12 December 2026)
+
+Every model was scored on the same periods as in Phase 1. Decisions were made on the **validation**
+periods; the test period only reports the result.
+
+**1. Stockouts no longer read as rising demand.** *Demand rising* used to compare the forecast with the
+last 30 days. After a dip, such as a likely stockout, a forecast that only returns to normal looked
+like a big rise. Now, when the last 30 days are below 70% of the level of the 90 days before them,
+the advice is **Sales dip: check whether the product was out of stock**, and a rise counts only
+beyond the normal level.
+
+| M5 product | Before | After |
+|---|---|---|
+| FOODS_3_635 (40 units against a normal 1,868; unsold on 67% of days, normally 23%) | Demand rising +742%, High | Sales dip, Medium |
+| FOODS_1_161 (561 against a normal 1,739) | Demand rising +58%, High | Sales dip, Medium |
+| HOUSEHOLD_2_336 (139 against a normal 219) | Demand rising +32% | Sales dip, Medium |
+
+The demo data's advice is unchanged (the same 4 rising and 7 falling products). Retail and DataCo
+had no demand advice before and have none now.
+
+**2. Choosing the total-level models on 28-day error: rejected.** The moving average won the 28-day
+*test* period in Phase 1, but on the earlier *validation* periods it was poor over 28 days (5.1% to
+6.3%, against 3.3% to 3.8% for Random Forest). Choosing it because of the test result would be
+choosing on the test. Choosing honestly on 28-day validation error would have changed only the
+departments, to Gradient Boosting, whose 28-day test error is worse (5.9% against 4.9%). So the
+daily choice stays.
+
+**3. Calendar inputs: kept.** Added for M5 only, and only while it trains:
+
+- one flag per event type on the target day (Cultural, National, Religious, Sporting);
+- the share of the 10 stores on a SNAP day. SNAP follows fixed days of the month in each state,
+  checked against all 1,969 calendar days, so it is known for any future date;
+- a flag for 25 December, when every store is closed.
+
+Events are known 28 days ahead; days 29 to 90 of a forecast count as having no event.
+
+Each input was tested on its own on the store, category and department totals (daily validation
+error of the model chosen, %):
+
+| Inputs | Store | Category | Department |
+|---|---:|---:|---:|
+| None (Phase 1) | 8.62 | 6.62 | 7.12 |
+| Events only | 8.53 | 6.54 | 7.11 |
+| SNAP only | 8.55 | 6.11 | 6.94 |
+| Christmas only | 8.74 | 6.50 | 7.07 |
+| Events and SNAP | 8.48 | 6.17 | 6.89 |
+| **All three (kept)** | **8.42** | **6.00** | **6.91** |
+
+SNAP does most of the work. All three together have the lowest validation error for stores and
+categories and are level for departments, so all three are kept. On the products all four
+machine-learning models improved on validation too (Random Forest 30.4% to 30.1%).
+SNAP share became the 7th most important input of the product model.
+
+**Before and after** (test period, WAPE %, the model in use):
+
+| Level | Model before / after | Daily | 7-day | 28-day | 90-day |
+|---|---|---|---|---|---|
+| Products (200) | Random Forest / Random Forest | 27.8 / **27.7** | 20.6 / **20.4** | 17.4 / 17.4 | 15.1 / 15.2 |
+| Stores (10) | Random Forest / XGBoost | 7.7 / **7.2** | 4.8 / **4.3** | 3.5 / **2.8** | 3.1 / **2.4** |
+| Categories (3) | Random Forest / Random Forest | 7.8 / **6.3** | 6.3 / **5.0** | 6.2 / **4.8** | 6.0 / **4.5** |
+| Departments (7) | Random Forest / Random Forest | 7.7 / **6.9** | 5.9 / **5.3** | 4.9 / **4.5** | 4.6 / **4.1** |
+
+- Products gain little; the totals gain clearly. The products' 90-day error is 0.1 point worse.
+- The 80% range covered 79.7% of the product test days (79.9% before).
+- A moving average is still better for category totals over 28 days (2.4%) on this test period,
+  but not on the validation periods, so it is not chosen.
+
+**4. Labels.**
+
+- *Business growth* leaves out an incomplete first month and, for the Kaggle datasets, compares only
+  products sold in both years. M5's largest value fell from +1,010% to +31%; DataCo's from +12.5% to
+  +5.3%. The demo data's chart is unchanged, because its new products are real growth.
+- The overview's revenue trend says that its first and last points may be part-periods.
+- The overview's forecast card and chart use each dataset's main horizon: 28 days for M5, Retail
+  and DataCo, still 30 for the demo data.
 
 **Phase 3: optional, larger.** Treat long zero gaps as possible stockouts; offer an
 item-per-store view; an M5-style 28-day hold-out report.

@@ -60,6 +60,7 @@ def load(files: dict[str, Path]) -> Bundle:
     if too_long > 20:
         raise DatasetError("Item IDs are longer than the 20 characters the database allows.")
     known = calendar.drop_duplicates("d").set_index("d")
+    full_calendar = known  # also the days after the last sale, whose events are known
     if not set(day_columns) <= set(known.index):
         raise DatasetError("calendar.csv does not cover every day in the sales file.")
     known = known.loc[day_columns]
@@ -129,7 +130,7 @@ def load(files: dict[str, Path]) -> Bundle:
     ids = list(latest)
 
     events = pd.concat([
-        known[["date", f"event_name_{i}", f"event_type_{i}"]].set_axis(
+        full_calendar[["date", f"event_name_{i}", f"event_type_{i}"]].set_axis(
             ["date", "event", "event_type"], axis=1) for i in (1, 2)]).dropna(subset=["event"])
     out.tables = {
         "products": product_rows(ids, ids, first.loc[ids, "cat_id"].to_numpy(),

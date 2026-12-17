@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from src.features.calendar import days_to_festival, is_holiday
+from src.features.calendar import days_to_festival, extra_features, is_holiday
 
 LEVEL_DAYS = 56   # window that defines a product's "recent level"
 MIN_LEVEL = 0.5   # avoids dividing by zero for very slow products
@@ -158,6 +158,7 @@ def make_calendar(dates: pd.DatetimeIndex) -> dict[str, np.ndarray]:
         "diwali": diwali,
         "diwali_rush": ((diwali >= 0) & (diwali <= 21)).astype(float),
         "holiday": is_holiday(dates),
+        **extra_features(dates),  # nothing unless a dataset switches them on
     }
 
 

@@ -164,9 +164,9 @@ Error (WAPE) per product on the last 90 days, which no model had seen:
 |---|---|---:|---:|---:|---:|
 | Retail | Random Forest | 28.5% | 5.8% | 40.2% | 29.1% |
 | DataCo | Moving Average | 21.7% | 6.0% | 32.5% | 21.7% |
-| M5 (200 best sellers) | Random Forest | 27.8% | 17.4% | 32.3% | 31.7% |
+| M5 (200 best sellers) | Random Forest | 27.7% | 17.4% | 32.3% | 31.7% |
 
-Retail and DataCo have no pattern worth learning, so machine learning barely helps there. On M5, the only real data, it clearly wins day by day; over 28 days a moving average comes close. These are not Kaggle leaderboard scores. Details: [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
+Retail and DataCo have no pattern worth learning, so machine learning barely helps there. On M5, the only real data, it clearly wins day by day; over 28 days a moving average comes close. M5 models also use its events, SNAP days and Christmas closures, which mainly help the store, category and department forecasts. These are not Kaggle leaderboard scores. Details: [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
 
 ## Use your own data
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from config.settings import money
+from config.settings import money, settings
 from config.sources import active
 from dashboard import common
 from src.eda import analysis, charts
@@ -29,7 +29,8 @@ def render() -> None:
 
     forecast = d.forecasts[d.forecasts["product_id"].isin(ids)]
     first = d.forecasts["forecast_date"].min()
-    next30 = forecast[forecast["forecast_date"] < first + pd.Timedelta(days=30)]
+    horizon = settings.main_horizon
+    next30 = forecast[forecast["forecast_date"] < first + pd.Timedelta(days=horizon)]
     forecast_revenue = (next30["predicted_demand"] * next30["product_id"].map(d.prices)).sum()
     critical = int((recs["severity"] == "Critical").sum())
 
@@ -52,7 +53,7 @@ def render() -> None:
     stock_card = [("Inventory value", money(inv["inventory_value"].sum()), None, "Current stock at cost.")]
     common.metric_row([
         *(stock_card if source.has_stock and source.has_cost else []),
-        ("Forecast sales, next 30 days", money(forecast_revenue), None,
+        (f"Forecast sales, next {horizon} days", money(forecast_revenue), None,
          "Predicted units times the average price received over the last 90 days."
          + ("" if source.synthetic else " Covers only the products that are forecast.")),
         ("Critical alerts", f"{critical}", None, "See the AI recommendations page."),
@@ -64,7 +65,7 @@ def render() -> None:
         t = analysis.trend(sales, "Monthly" if (end - start).days > 120 else "Weekly")
         common.chart("Revenue trend",
                      charts.lines(t, "date", {"revenue": "Revenue"}, dark, is_money=True),
-                     t, "overview_trend")
+                     t, "overview_trend", "The first and last points may cover only part of a period.")
     with right:
         # Suspected typing errors are capped here, or one would flatten the whole chart.
         shown = scoped
@@ -72,13 +73,13 @@ def render() -> None:
             shown = scoped[scoped["product_id"].isin(d.forecasts["product_id"])]
         history = (shown.assign(q=cap_outliers(shown)).groupby("date")["q"].sum()
                    .tail(90).rename("units").reset_index())
-        f = forecast.groupby("forecast_date")["predicted_demand"].sum().head(30)
+        f = forecast.groupby("forecast_date")["predicted_demand"].sum().head(horizon)
         both = pd.concat([history.assign(kind="Actual"),
                           pd.DataFrame({"date": f.index, "units": f.to_numpy(), "kind": "Forecast"})])
         wide = both.pivot(index="date", columns="kind", values="units").reset_index()
         common.chart("Sales and forecast",
                      charts.lines(wide, "date", {"Actual": "Actual", "Forecast": "Forecast"}, dark),
-                     wide, "overview_forecast", "Units per day: last 90 days and next 30 days"
+                     wide, "overview_forecast", f"Units per day: last 90 days and next {horizon} days"
                      + ("" if source.synthetic else ", for the products that are forecast"))
 
     left, right = st.columns(2)
@@ -93,10 +94,11 @@ def render() -> None:
                      charts.bars(top, "product_name", "revenue", dark, is_money=True),
                      top, "overview_top")
 
-    growth = analysis.yoy_growth(scoped)
+    growth = analysis.yoy_growth(scoped, like_for_like=not source.synthetic)
     if len(growth):
         common.chart("Business growth", charts.growth_bars(growth, dark), growth, "overview_growth",
-                     "Monthly revenue compared with the same month a year earlier (all dates)")
+                     "Monthly revenue compared with the same month a year earlier (all dates)"
+                     + ("" if source.synthetic else "; complete months, products sold in both years"))
 
     st.subheader("Most urgent actions")
     urgent = recs[recs["severity"].isin(["Critical", "High"])].head(3)

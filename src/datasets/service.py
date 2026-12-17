@@ -20,6 +20,7 @@ from database.models import Base
 from src.datasets import dataco, m5, retail
 from src.datasets.files import DatasetError, checksum, locate
 from src.evaluation.metrics import to_level
+from src.features.calendar import extra_calendar
 from src.forecasting.intervals import apply_interval, fit_intervals
 from src.forecasting.trainer import InsufficientDataError, TrainingResult, train, train_and_save
 
@@ -29,7 +30,8 @@ EXTRA = {"aggregate_sales": AggregateSale, "calendar_events": CalendarEvent,
 BASELINES = ("Naive", "Weekly Naive")
 AGGREGATES = {"store": "Store", "category": "Category", "department": "Department"}
 CHUNK = 20_000
-PROPHET_LIMIT = 30      # Prophet fits each product separately, which is slow for many
+PROPHET_LIMIT = 30
+M5_CLOSED = ((12, 25),)  # every M5 store is closed on Christmas Day (measured)      # Prophet fits each product separately, which is slow for many
 
 Log = Callable[[str], None]
 
@@ -119,13 +121,26 @@ def train_source(key: str, engine: Engine | None = None, use_prophet: bool = Fal
     """Train, evaluate and forecast one dataset. Scores are never shared between datasets."""
     source = _dataset(key)
     engine = engine or get_engine(key)
-    with use(key):
+    with use(key), extra_calendar(**calendar_inputs(key, engine)):
         result = train_and_save(
             engine, use_prophet=use_prophet, log=log, baselines=BASELINES,
             models_dir=models_dir / key if models_dir else None,
             select=lambda sales: modelling_sales(source, sales))
         _train_aggregates(engine, use_prophet, log)
     return result
+
+
+def calendar_inputs(key: str, engine: Engine) -> dict:
+    """Extra model inputs for datasets with a calendar of their own (M5: events, SNAP days and
+    Christmas closures). Kept because they lowered the M5 validation error; see
+    docs/DATASET_DOCUMENTATION.md."""
+    if key != "m5":
+        return {}
+    stores = read(engine, AggregateSale)
+    stores = pd.Series(sorted(set(stores.loc[stores["level"] == "store", "key"])), dtype=str)
+    return {"events": read(engine, CalendarEvent, ["date"])[["date", "event_type"]],
+            "snap_stores": stores.str[:2].value_counts().to_dict() or None,
+            "closed": M5_CLOSED}
 
 
 def _train_aggregates(engine: Engine, use_prophet: bool, log: Log) -> None:

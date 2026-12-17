@@ -135,6 +135,45 @@ def production_rules(plan: pd.DataFrame, price: pd.Series) -> list[dict]:
     return out
 
 
+DIP = 0.7         # last 30 days below 70% of the normal level count as a dip
+NORMAL_DAYS = 90  # the "normal level" is the 90 days before the last 30
+
+
+def _normal_month(sales: pd.DataFrame, end: pd.Timestamp) -> tuple[pd.Series, dict]:
+    """Per product: 30 days' worth of sales at the level of the 90 days before the last 30,
+    and the share of days without sales (before, last 30 days)."""
+    first = sales.groupby("product_id")["date"].min()
+    daily = sales.groupby(["product_id", "date"])["quantity_sold"].sum()
+    old = end - pd.Timedelta(days=30 + NORMAL_DAYS)
+    normal, zeros = {}, {}
+    for pid, s in daily.groupby(level=0):
+        if first[pid] > old:  # too new to have a normal level
+            continue
+        s = s.droplevel(0).reindex(pd.date_range(old + pd.Timedelta(days=1), end), fill_value=0)
+        prior, recent = s.iloc[:NORMAL_DAYS], s.iloc[NORMAL_DAYS:]
+        normal[pid] = prior.mean() * 30
+        zeros[pid] = (float((prior == 0).mean()), float((recent == 0).mean()))
+    return pd.Series(normal, dtype=float), zeros
+
+
+def _dip(p, before: float, after: float, normal: float, zeros: tuple[float, float]) -> dict:
+    drop = (1 - before / normal) * 100
+    more_zeros = zeros[1] > zeros[0] + 0.1
+    metrics = {"Last 30 days": _n(before), "Normal 30 days": _n(normal), "Next 30 days": _n(after),
+               "Days without sales": f"{zeros[1]:.0%} (normally {zeros[0]:.0%})"}
+    return {
+        "product_id": p.product_id, "product_name": p.product_name, "category": p.category,
+        "severity": "Medium", "type": "Sales dip",
+        "problem": f"Sales in the last 30 days were {drop:.0f}% below normal."
+                   + (" The product went unsold on more days than usual." if more_zeros else ""),
+        "metrics": metrics,
+        "action": "Check whether the product was out of stock or unavailable before ordering more.",
+        "reason": f"The forecast of {_n(after)} units is mostly a return to the normal level of about "
+                  f"{_n(normal)} units, which is not new demand. Normal = the 90 days before the "
+                  "last 30.",
+        "basis": BOTH, "impact": 0.0}
+
+
 def demand_rules(sales: pd.DataFrame, forecasts: pd.DataFrame, products: pd.DataFrame,
                  price: pd.Series) -> list[dict]:
     out, end = [], sales["date"].max()
@@ -145,11 +184,19 @@ def demand_rules(sales: pd.DataFrame, forecasts: pd.DataFrame, products: pd.Data
     next30 = (forecasts[forecasts["forecast_date"] < start + pd.Timedelta(days=30)]
               .groupby("product_id")["predicted_demand"].sum())
     ml_made = ~forecasts.groupby("product_id")["model_name"].first().str.contains("limited")
+    normal30, zero_share = _normal_month(sales, end)
     for p in products.itertuples():
         before, after = last30.get(p.product_id, 0), next30.get(p.product_id)
         # Very small volumes give meaningless percentages.
         if after is None or before < 30 or not ml_made.get(p.product_id, False):
             continue
+        normal = normal30.get(p.product_id, 0.0)
+        if before < DIP * normal and after > before * (1 + settings.demand_change_pct / 100):
+            # A forecast that only climbs back from a recent dip is not rising demand.
+            out.append(_dip(p, before, after, normal, zero_share.get(p.product_id, (0.0, 0.0))))
+            if after <= normal * (1 + settings.demand_change_pct / 100):
+                continue
+            before = normal  # rising only beyond the normal level counts
         change = (after / before - 1) * 100
         if abs(change) < settings.demand_change_pct:
             continue

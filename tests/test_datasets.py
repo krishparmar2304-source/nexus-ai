@@ -22,8 +22,8 @@ from src.datasets import files, m5, service
 from src.datasets.dataco import load as load_dataco
 from src.datasets.files import DatasetError
 from src.datasets.retail import load as load_retail
-from src.eda import dataset_views
-from src.features.calendar import days_to_festival, is_holiday
+from src.eda import analysis, dataset_views
+from src.features.calendar import days_to_festival, extra_calendar, extra_features, is_holiday
 from src.forecasting.models import build, origin_step
 from src.features.engineering import build_panel
 from src.production.simulation import Assumptions, opening_stock, simulate
@@ -264,6 +264,37 @@ def test_m5_totals_cover_every_product(tmp_path, monkeypatch):
     assert set(b.tables["calendar_events"]["event"]) == {"Christmas"}
 
 
+def test_extra_calendar_inputs_are_off_unless_switched_on():
+    days = pd.date_range("2015-12-01", "2015-12-31")
+    assert extra_features(days) == {}
+    with extra_calendar():                       # what every dataset but M5 gets
+        assert extra_features(days) == {}
+    assert extra_features(days) == {}
+
+
+def test_extra_calendar_inputs_by_hand():
+    days = pd.DatetimeIndex(["2016-02-07", "2016-03-01", "2016-03-02", "2015-12-25"])
+    events = pd.DataFrame({"date": pd.to_datetime(["2016-02-07"]), "event_type": ["Sporting"]})
+    with extra_calendar(events, {"CA": 4, "TX": 3, "WI": 3}, ((12, 25),)):
+        f = extra_features(days)
+    assert list(f["event_sporting"]) == [1, 0, 0, 0] and not f["event_national"].any()
+    # 7 Feb and 1 March: CA (4 stores) and TX (3); 2 March: CA and WI (3); 25 Dec: none
+    assert list(f["snap_share"]) == pytest.approx([.7, .7, .7, 0])
+    assert list(f["closed"]) == [0, 0, 0, 1]
+
+
+def test_m5_keeps_events_after_the_last_sale(tmp_path):
+    sales, calendar, prices = m5_frames(days=130)
+    extra = pd.DataFrame({"date": pd.date_range("2016-03-10", periods=28).strftime("%Y-%m-%d"),
+                          "wm_yr_wk": 99999, "d": [f"d_{131 + i}" for i in range(28)],
+                          "event_name_1": None, "event_type_1": None,
+                          "event_name_2": None, "event_type_2": None})
+    extra.loc[3, ["event_name_1", "event_type_1"]] = ["Easter", "Cultural"]
+    b = m5.load(m5_files(tmp_path, (sales, pd.concat([calendar, extra]), prices)))
+    ev = b.tables["calendar_events"]
+    assert ev["date"].max() == pd.Timestamp("2016-03-13") > b.tables["sales"]["date"].max()
+
+
 def test_m5_sales_match_the_file(tmp_path):
     frames = m5_frames()
     b = m5.load(m5_files(tmp_path, frames))
@@ -462,6 +493,24 @@ def test_discontinued_products_are_not_modelled():
     assert set(out["product_id"]) == {"P002"} and out["date"].max() == pd.Timestamp("2017-09-30")
 
 
+def test_only_m5_training_uses_the_extra_calendar(raw, engines, monkeypatch):
+    for key in ("retail", "m5"):
+        write_files(key, raw)
+        service.import_source(key, engines[key])
+    assert service.calendar_inputs("retail", engines["retail"]) == {}
+    inputs = service.calendar_inputs("m5", engines["m5"])
+    assert inputs["snap_stores"] == {"CA": 1, "TX": 1} and inputs["closed"] == ((12, 25),)
+    seen = {}
+    day = pd.date_range("2016-01-01", periods=3)
+    monkeypatch.setattr(service, "train_and_save", lambda engine, **kw: seen.setdefault(
+        active().key, set(extra_features(day))))
+    monkeypatch.setattr(service, "_train_aggregates", lambda *a: None)
+    for key in ("m5", "retail"):
+        service.train_source(key, engines[key], models_dir=None)
+    assert {"snap_share", "closed", "event_national"} <= seen["m5"] and seen["retail"] == set()
+    assert extra_features(pd.date_range("2016-01-01", periods=3)) == {}  # switched off again
+
+
 def test_training_is_stored_only_in_its_own_database(raw, engines, tmp_path):
     for key in ("retail", "m5"):
         write_files(key, raw)
@@ -538,6 +587,26 @@ def test_event_effect_compares_with_normal_days():
     totals.loc[50, "units"] = 150
     out = dataset_views.event_effect(totals, pd.DataFrame({"date": [days[50]], "event": ["X"]}))
     assert out.iloc[0]["effect_pct"] == pytest.approx(50)
+
+
+def test_growth_ignores_a_part_first_month():
+    # Data starts on 29 January: that month is not compared with the next January.
+    days = pd.date_range("2015-01-29", "2016-02-29")
+    sales = pd.DataFrame({"date": days, "product_id": "A", "revenue": 10.0})
+    growth = analysis.yoy_growth(sales).set_index("month")["growth"]
+    assert pd.Timestamp("2016-01-01") not in growth.index
+    assert growth[pd.Timestamp("2016-02-01")] == pytest.approx(100 * (29 / 28 - 1))
+
+
+def test_like_for_like_growth_leaves_out_new_products():
+    days = pd.date_range("2015-01-01", "2016-01-31")
+    old = pd.DataFrame({"date": days, "product_id": "A", "revenue": 10.0})
+    new = pd.DataFrame({"date": days[days >= "2016-01-01"], "product_id": "B", "revenue": 10.0})
+    sales = pd.concat([old, new])
+    total = analysis.yoy_growth(sales).set_index("month")["growth"]
+    same = analysis.yoy_growth(sales, like_for_like=True).set_index("month")["growth"]
+    assert total[pd.Timestamp("2016-01-01")] == pytest.approx(100)  # B doubles the total
+    assert same[pd.Timestamp("2016-01-01")] == pytest.approx(0)     # A alone did not grow
 
 
 # ----------------------------------------------------------------------- dashboard

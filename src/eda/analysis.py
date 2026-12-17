@@ -63,14 +63,29 @@ def seasonality(sales: pd.DataFrame) -> pd.DataFrame:
     return table.div(table.mean(axis=1), axis=0)
 
 
-def yoy_growth(sales: pd.DataFrame) -> pd.DataFrame:
-    """Monthly revenue growth against the same month a year earlier, in percent."""
+def yoy_growth(sales: pd.DataFrame, like_for_like: bool = False) -> pd.DataFrame:
+    """Monthly revenue growth against the same month a year earlier, in percent.
+
+    Only complete months count. With ``like_for_like``, only products that sold in both
+    months count, so products entering the data do not show up as growth.
+    """
     month = sales["date"].dt.to_period("M")
-    revenue = sales.groupby(month)["revenue"].sum()
-    last = sales["date"].max()
+    table = sales.groupby([month, "product_id"])["revenue"].sum().unstack()
+    first, last = sales["date"].min(), sales["date"].max()
     if last != last + pd.offsets.MonthEnd(0):
-        revenue = revenue.iloc[:-1]
-    growth = (revenue / revenue.shift(12) - 1).dropna() * 100
+        table = table.drop(index=last.to_period("M"))
+    if first.day != 1 and first.to_period("M") in table.index:
+        table = table.drop(index=first.to_period("M"))
+    table = table.reindex(pd.period_range(table.index.min(), table.index.max(), freq="M"))
+    earlier = table.shift(12)
+    both = table.notna() & earlier.notna() & (earlier > 0)
+    if not like_for_like:
+        both = pd.DataFrame(True, index=table.index, columns=table.columns)
+    now, before = table.where(both).sum(axis=1), earlier.where(both).sum(axis=1)
+    if not like_for_like:  # every month with data counts, as long as a year earlier had data
+        has = table.notna().any(axis=1) & earlier.notna().any(axis=1)
+        now, before = now.where(has), before.where(has)
+    growth = (now / before.where(before > 0) - 1).dropna() * 100
     return pd.DataFrame({"month": growth.index.to_timestamp(), "growth": growth.to_numpy()})
 
 
