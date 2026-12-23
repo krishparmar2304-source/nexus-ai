@@ -23,15 +23,33 @@ def products_wanted() -> int:
     return max(1, int(os.getenv("NEXUS_M5_PRODUCTS", "200")))
 
 
+def ranking_days(n_days: int) -> tuple[int, int]:
+    """The days (first, one past the last) whose sales rank the products: the year before the
+    backtest starts, or every day when the file is too short for a backtest."""
+    end = n_days - BACKTEST_DAYS
+    return (max(0, end - SELECT_DAYS), end) if end > 0 else (0, n_days)
+
+
+def selection_rule(kept: int, first: pd.Timestamp, last: pd.Timestamp) -> str:
+    """How ``choose_products`` picked the products, in words, for a file covering these dates."""
+    n_days = (last - first).days + 1
+    start, stop = ranking_days(n_days)
+    a, b = first + pd.Timedelta(days=start), first + pd.Timedelta(days=stop - 1)
+    return (f"The {kept:,} products are the best sellers of each department by units sold from "
+            f"{a:%d %b %Y} to {b:%d %b %Y}"
+            + (", before the periods used to compare and test the models"
+               if n_days > BACKTEST_DAYS else "")
+            + ". Departments with more products get more places. "
+              "Sales are added up over all stores.")
+
+
 def choose_products(units: pd.DataFrame, dept: pd.Series, n: int) -> list[str]:
     """Best sellers of every department, judged before the backtest starts.
 
     ``units``: rows are products, columns are days. Departments get places in proportion
     to their number of products, and at least one.
     """
-    end = units.shape[1] - BACKTEST_DAYS
-    early = units.iloc[:, max(0, end - SELECT_DAYS):end] if end > 0 else units
-    rank = early.sum(axis=1)
+    rank = units.iloc[:, slice(*ranking_days(units.shape[1]))].sum(axis=1)
     chosen = []
     for _, items in rank.groupby(dept.reindex(rank.index)):
         places = max(1, round(n * len(items) / len(rank)))

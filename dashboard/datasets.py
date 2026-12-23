@@ -7,7 +7,7 @@ from config.sources import SOURCES, Source, activate, active
 from config.settings import money, settings
 from dashboard import common
 from database import repository as repo
-from src.datasets import files, service
+from src.datasets import files, m5, service
 from src.eda import charts, dataset_views
 
 
@@ -84,7 +84,30 @@ def product_scope(d: common.Data, sales, start, end) -> None:
             f"only: {share['share']:.0f}% of the chain's revenue for these days and categories "
             f"({money(share['shown'])} of {money(share['chain'])}). Store, category and "
             "department totals for every product are on the Sales analytics and AI sales "
-            "forecasting pages.", icon=":material/info:")
+            f"forecasting pages. {_selection_rule(active().key) or ''}", icon=":material/info:")
+
+
+def product_rule() -> None:
+    """Say how the products on this page were chosen, when the dataset shows only some (M5)."""
+    rule = _selection_rule(active().key)
+    if rule:
+        st.caption(f"**Products covered:** {rule}")
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def _selection_rule(source_key: str) -> str | None:
+    """None when the dataset shows every product."""
+    if source_key != "m5":
+        return None
+    d = common.load()
+    totals = service.read(common.engine(), service.AggregateSale, ["date"])
+    if totals.empty or d.sales.empty:
+        return None
+    first, last = totals["date"].min(), totals["date"].max()
+    share = dataset_views.chain_share(d.sales, totals, first, last)
+    if share is None or share["share"] >= 99.5:
+        return None
+    return m5.selection_rule(len(d.products), first, last)
 
 
 # --------------------------------------------------------------- extra charts

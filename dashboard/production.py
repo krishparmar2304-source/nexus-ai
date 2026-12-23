@@ -5,7 +5,7 @@ import streamlit as st
 
 from config.settings import money, settings
 from config.sources import active
-from dashboard import common
+from dashboard import common, datasets
 from src.eda import analysis, charts
 from src.production.simulation import Assumptions
 
@@ -16,6 +16,7 @@ NUMBER = st.column_config.NumberColumn
 def render() -> None:
     d = common.require()
     common.header("Production planning", d)
+    datasets.product_rule()
     source = active()
     simulated = not source.has_production
     if simulated:

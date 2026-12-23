@@ -1,7 +1,7 @@
 # Dataset documentation
 
-Status on 12 December 2026: all three datasets are imported and trained. M5 was validated, then
-imported and trained with the existing pipeline (section 3, Phase 1). Phases 2 and 3 are proposals.
+Status on 23 December 2026: all three datasets are imported and trained. For M5 (section 3),
+Phases 1 and 2 are done; Phase 3 is a proposal.
 
 | Mark | Meaning |
 |---|---|
@@ -100,8 +100,8 @@ Source: <https://www.kaggle.com/competitions/m5-forecasting-accuracy> (Universit
 | `d_n` joined to `calendar.date` | `sales.date` | |
 | daily units | `sales.quantity_sold` | Zero days are not stored; the model rebuilds them as zeros |
 | `sell_price` | `sales.unit_price` | Revenue = units x price, so it is **derived** |
-| events | `calendar_events` table | Stored for event analysis. **Not yet a model input** (see the plan) |
-| `snap_CA`, `snap_TX`, `snap_WI` | *(not read yet)* | See the plan |
+| events | `calendar_events` table | Used for event analysis and, since Phase 2, as a model input |
+| `snap_CA`, `snap_TX`, `snap_WI` | *(not read)* | SNAP days follow fixed days of the month, so the model input is worked out from the date (Phase 2) |
 | *(none)* | cost, stock, suppliers, production | **Left empty, never invented** |
 
 ### Scope
@@ -185,6 +185,8 @@ copied or trained.
 | Kept products' demand | Median 50 units a day across the 10 stores; 5% zero days. 74 started after February 2011. 49 have a gap of more than 28 days, the longest 386 days |
 
 ### Compatibility gaps
+
+As found before Phase 1. Phase 2 closed gaps 3, 4, 8 and 9, and the pages now state gap 6.
 
 | # | Gap | Effect | Severity |
 |---|---|---|---|
@@ -274,7 +276,7 @@ products only (gap 6).
 | Choose the store, category and department model on 28-day error | **Rejected** by the validation results (below) |
 | Event, SNAP and Christmas-closure inputs for M5; keep the 28 future days of events | **Done** (below) |
 | Growth, part-month and horizon labels | **Done** (below) |
-| M5 real-file training test; show the "200 best sellers" rule on the product pages | Not done: left for later |
+| M5 real-file training test; show the "200 best sellers" rule on the product pages | **Done** on 23 December (below) |
 
 ### Phase 2 results (12 December 2026)
 
@@ -356,6 +358,23 @@ SNAP share became the 7th most important input of the product model.
 Phase 1 run is no longer in the database; its scores are recorded only in this document. Since
 the audit fixes, an import first copies every run and its scores into a `run_archive` table, and
 the Model performance page lists them as earlier imports.
+
+**5. Product selection rule and real-file test (23 December 2026).** The Overview, Sales analytics, AI
+sales forecasting, Production planning, AI recommendations and Model performance pages now say how
+the products were chosen: the best sellers of each department by units sold from 29 May 2014 to
+28 May 2015, before the periods used to compare and test the models. Inventory shows no M5 products.
+
+The real-file test imports the three M5 files, trains on about 20 products and all store, category and
+department totals, and checks that the totals add up to 66,927,173 units and that the chosen models
+beat Weekly Naive. It takes several minutes, so it runs only on request. In PowerShell:
+
+```powershell
+$env:NEXUS_SLOW_TESTS = "1"
+python -m pytest -k "real_files and m5"
+Remove-Item Env:NEXUS_SLOW_TESTS
+```
+
+So far it has passed only on made-up files of the same size, not yet on the real ones.
 
 **Phase 3: optional, larger.** Treat long zero gaps as possible stockouts; offer an
 item-per-store view; an M5-style 28-day hold-out report.

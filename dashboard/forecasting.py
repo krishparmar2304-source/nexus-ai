@@ -38,6 +38,7 @@ def _evidence(d: common.Data, horizons: list[int]) -> list[int]:
 def render() -> None:
     d = common.require()
     common.header("AI sales forecasting", d)
+    datasets.product_rule()
     for warning in d.warnings():
         st.warning(warning)
 

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 12 December 2026
+Last updated: 23 December 2026 (after v1.0.0)
 
 ## Completed milestones
 
@@ -34,9 +34,11 @@ Last updated: 12 December 2026
   [docs/DATASET_DOCUMENTATION.md](docs/DATASET_DOCUMENTATION.md).
 - M5 validated, imported and trained; then improved with event, SNAP and Christmas-closure inputs,
   stockout-aware demand advice, and clearer growth and horizon labels.
+- Every M5 page with product figures says how its products were chosen.
 
 ### 5. Quality
-- 181 automated tests (pytest), all passing.
+- 184 automated tests (pytest). Three train on the real Kaggle files and are skipped when those are
+  missing; the M5 one takes several minutes and also needs `NEXUS_SLOW_TESTS=1`.
 - One-click Windows start script (`start.bat`).
 - GitHub Actions workflow for the tests.
 
@@ -52,8 +54,8 @@ Last updated: 12 December 2026
 Downloaded datasets, databases and trained models are kept out of version control and rebuilt locally.
 
 ## Known limitations
-- M5 product pages cover the 200 best-selling items, summed over all stores (about 20% of
-  revenue; the Overview says so). Long gaps in sales
+- M5 product pages cover 200 items, the best sellers of each department, summed over all stores
+  (about 20% of revenue; the Overview says so). Long gaps in sales
   (probably stockouts) still count as zero demand in training; the advice flags recent dips instead.
 - The Retail dataset is synthetic by its author's description, and DataCo's origin is not stated,
   so their results do not show real-world accuracy.
@@ -61,6 +63,5 @@ Downloaded datasets, databases and trained models are kept out of version contro
 - There are no user accounts.
 
 ## Next steps
-- M5: a real-file training test; show the product selection rule on the product pages.
 - What-if analysis for prices and promotions.
 - Scheduled retraining.

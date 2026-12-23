@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -30,6 +31,7 @@ from src.production.simulation import Assumptions, opening_stock, simulate
 from tests.conftest import make_forecasts, make_sales
 
 REAL_RAW = files.RAW_DIR
+M5_UNITS = 66_927_173   # units in the whole real file (measured; docs/DATASET_DOCUMENTATION.md)
 PAGES = ["overview", "sales", "forecasting", "inventory", "production", "recommendations",
          "model_performance", "data_management"]
 
@@ -579,17 +581,42 @@ def test_backtest_uses_the_sources_horizons_and_baselines(raw, engine, monkeypat
     assert (r.backtest["date"] > r.backtest["origin"]).all()
 
 
-@pytest.mark.parametrize("key", ["retail", "dataco"])
+@pytest.mark.parametrize("key", ["retail", "dataco", "m5"])
 def test_training_on_the_real_files(key, engine, monkeypatch):
     monkeypatch.setattr(files, "RAW_DIR", REAL_RAW)
+    monkeypatch.setenv("NEXUS_M5_PRODUCTS", "20")  # all 200 would take far longer
     if not files.available(key):
         pytest.skip("The real dataset has not been downloaded.")
+    if key == "m5" and not os.getenv("NEXUS_SLOW_TESTS"):
+        pytest.skip("Takes several minutes. Set NEXUS_SLOW_TESTS=1 to run it.")
     service.import_source(key, engine)
     r = service.train_source(key, engine, models_dir=None)
     test = r.metrics.query("split == 'test' and level == 'product' and window_days == 1").set_index(
         "model_name")["wape"]
     assert 0 < test[r.champion] < test["Weekly Naive"]
     assert len(r.forecasts) and (r.forecasts["predicted_demand"] >= 0).all()
+    if key == "m5":
+        _check_real_m5(engine)
+
+
+def _check_real_m5(engine):
+    """The totals cover every product, whatever the size of the product sample."""
+    totals = service.read(engine, service.AggregateSale, ["date"])
+    assert totals.groupby("level")["key"].nunique().to_dict() == {
+        "store": 10, "category": 3, "department": 7}
+    assert (totals.groupby("level")["units"].sum() == M5_UNITS).all()
+    assert (totals["date"].min(), totals["date"].max()) == (
+        pd.Timestamp("2011-01-29"), pd.Timestamp("2016-05-22"))
+    kept = repo.load_products(engine)["product_id"]
+    assert kept.str.rsplit("_", n=1).str[0].nunique() == 7  # every department has a product
+    m = service.read(engine, service.AggregateMetric)
+    m = m[(m["split"] == "test") & (m["window_days"] == 1)]
+    chosen = m[m["champion"].astype(bool)].set_index("level")["wape"]
+    weekly = m[m["model_name"] == "Weekly Naive"].set_index("level")["wape"]
+    assert set(chosen.index) == {"store", "category", "department"}
+    assert (chosen < weekly.reindex(chosen.index)).all()
+    p = service.read(engine, service.AggregatePrediction)
+    assert (p[p["kind"] == "future"].groupby(["level", "key"]).size() == 90).all()
 
 
 # --------------------------------------------------------------------- simulation
@@ -663,6 +690,31 @@ def test_like_for_like_growth_leaves_out_new_products():
     assert same[pd.Timestamp("2016-01-01")] == pytest.approx(0)     # A alone did not grow
 
 
+def test_selection_rule_names_the_days_that_ranked_the_products():
+    first, last = pd.Timestamp("2011-01-29"), pd.Timestamp("2016-05-22")    # the real file
+    rule = m5.selection_rule(200, first, last)
+    assert "The 200 products" in rule and "from 29 May 2014 to 28 May 2015, before" in rule
+    # Only sales inside those days may change the choice.
+    days = pd.date_range(first, last)
+    units = pd.DataFrame(0, index=["A", "B"], columns=range(len(days)))
+    dept = pd.Series("D", index=units.index)
+    units.loc["A", days.get_loc(pd.Timestamp("2014-05-28"))] = 100
+    units.loc["A", days.get_loc(pd.Timestamp("2015-05-29"))] = 100
+    units.loc["B", days.get_loc(pd.Timestamp("2014-05-29"))] = 1
+    units.loc["B", days.get_loc(pd.Timestamp("2015-05-28"))] = 1
+    assert m5.choose_products(units, dept, 1) == ["B"]
+    # A file too short for a backtest ranks on every day, and does not claim otherwise.
+    short = m5.selection_rule(2, pd.Timestamp("2016-01-01"), pd.Timestamp("2016-04-09"))
+    assert "from 01 Jan 2016 to 09 Apr 2016. " in short and "before" not in short
+
+
+def test_no_selection_rule_when_every_product_is_shown(raw, engines):
+    write_files("m5", raw)
+    service.import_source("m5", engines["m5"])      # keeps all 4 test products
+    common.refresh()
+    assert not any("Products covered" in c.value for c in page("sales", "m5").caption)
+
+
 # ----------------------------------------------------------------------- dashboard
 def page(name: str, key: str) -> AppTest:
     return AppTest.from_string(
@@ -689,6 +741,11 @@ def test_every_page_opens_for_every_dataset(key, raw, engines, monkeypatch):
     assert len(scope) == (key == "m5")
     if scope:
         assert "cover the 2 best-selling products only" in scope[0] and "% of the chain" in scope[0]
+        assert "best sellers of each department" in scope[0]
+    for name in ("sales", "forecasting", "production", "recommendations", "model_performance"):
+        rules = [c.value for c in page(name, key).caption if "Products covered" in c.value]
+        assert len(rules) == (key == "m5"), f"{key}/{name}"
+        assert all("The 2 products are the best sellers of each department" in r for r in rules)
     labels = {m.label for m in overview.metric}
     assert ("Profit" in labels) == (key == "dataco") and "Gross profit" not in labels
 

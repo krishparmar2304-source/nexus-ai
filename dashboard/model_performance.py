@@ -6,7 +6,7 @@ import streamlit as st
 
 from config.settings import settings
 from config.sources import active
-from dashboard import common
+from dashboard import common, datasets
 from database import repository as repo
 from src.datasets import service
 from src.eda import charts
@@ -29,6 +29,7 @@ FEATURES = {
 def render() -> None:
     d = common.require()
     common.header("Model performance", d)
+    datasets.product_rule()
     run, details = d.runs.iloc[0], d.run_details
     for warning in d.warnings():
         st.warning(warning)

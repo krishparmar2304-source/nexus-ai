@@ -12,6 +12,7 @@ from src.eda import analysis, charts
 def render() -> None:
     d = common.require(forecast=False)
     common.header("Sales analytics", d)
+    datasets.product_rule()
     sales, scoped, start, end, ids = common.filters(d, "sales")
     dark = common.is_dark()
 

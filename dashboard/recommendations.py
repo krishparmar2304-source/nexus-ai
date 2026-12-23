@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import streamlit as st
 
-from dashboard import common
+from dashboard import common, datasets
 from src.recommendations.engine import SEVERITIES
 
 
 def render() -> None:
     d = common.require()
     common.header("AI recommendations", d)
+    datasets.product_rule()
     _, _, recs = common.plans()
     if recs.empty:
         st.success("No recommendations: everything looks healthy.")
